@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TPU 95A 機能運動戒｜3D 線上客製預覽與 STL 產生器</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #181b22;
+      --border: #2a2f3a;
+      --accent: #00d084;
+      --accent-hover: #00b371;
+      --secondary: #252a36;
+      --text: #eef0f4;
+      --muted: #9aa3b2;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; }
+    .sidebar {
+      width: 390px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--border);
+      padding: 20px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; z-index: 2;
+    }
+    h1 { font-size: 18px; font-weight: 700; line-height: 1.35; color: #fff; }
+    .badge { display: inline-block; font-size: 11px; background: rgba(0,208,132,0.15); color: var(--accent); padding: 3px 9px; border-radius: 99px; margin-bottom: 5px; font-weight: 600; }
+    .group { display: flex; flex-direction: column; gap: 6px; }
+    label { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+    label span.val { color: var(--accent); font-weight: 700; font-size: 13.5px; }
+    select {
+      width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: #101318; color: var(--text); font-size: 14px; outline: none;
+    }
+    input[type="range"] { width: 100%; height: 24px; accent-color: var(--accent); cursor: pointer; }
+    .color-row { display: flex; gap: 8px; margin-top: 2px; }
+    .swatch {
+      flex: 1; padding: 7px 0; border-radius: 7px; border: 1px solid var(--border);
+      font-size: 12px; text-align: center; cursor: pointer; background: #12151c; color: var(--muted);
+      transition: all 0.15s;
+    }
+    .swatch.active { border-color: var(--accent); color: #fff; background: rgba(0,208,132,0.12); font-weight: 600; }
+    .stats {
+      background: #11141a; border: 1px solid var(--border); border-radius: 10px;
+      padding: 11px 13px; font-size: 12.5px; line-height: 1.75; color: var(--muted);
+    }
+    .stats strong { color: var(--text); }
+    .btn-group { margin-top: auto; display: flex; flex-direction: column; gap: 9px; padding-top: 6px; }
+    button.primary-btn {
+      padding: 13px; border: none; border-radius: 10px;
+      background: var(--accent); color: #06150e; font-size: 14.5px; font-weight: 700;
+      cursor: pointer; transition: background 0.15s;
+    }
+    button.primary-btn:hover { background: var(--accent-hover); }
+    button.secondary-btn {
+      padding: 11px; border: 1px solid var(--border); border-radius: 10px;
+      background: var(--secondary); color: var(--text); font-size: 13.5px; font-weight: 600;
+      cursor: pointer; transition: all 0.15s;
+    }
+    button.secondary-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .viewer { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; min-height: 280px; }
+    canvas { width: 100%; height: 100%; cursor: grab; display: block; touch-action: none; }
+    canvas:active { cursor: grabbing; }
+    .hint {
+      position: absolute; bottom: 14px; background: rgba(24,27,34,0.88);
+      border: 1px solid var(--border); padding: 7px 14px; border-radius: 99px;
+      font-size: 12px; color: var(--muted); pointer-events: none; text-align: center; max-width: 92%;
+    }
+    .toast {
+      position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+      background: var(--accent); color: #05160e; padding: 10px 18px; border-radius: 99px;
+      font-size: 13.5px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.25s; z-index: 99;
+    }
+    .toast.show { opacity: 1; }
+
+    /* 手機與平板直立螢幕響應式設計 (RWD) */
+    @media (max-width: 860px) {
+      body { flex-direction: column-reverse; height: 100dvh; }
+      .viewer { flex: none; height: 42dvh; border-bottom: 1px solid var(--border); }
+      .sidebar { width: 100%; flex: 1; border-right: none; padding: 16px; gap: 12px; }
+      h1 { font-size: 16.5px; }
+      .hint { bottom: 8px; font-size: 11px; padding: 5px 11px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toast" id="toast">已複製客製規格！可直接貼給賣家下單</div>
+
+  <div class="sidebar">
+    <div>
+      <span class="badge">TPU 95A 透氣排汗運動戒</span>
+      <h1>3D 機能戒指線上客製預覽</h1>
+    </div>
+
+    <div class="group">
+      <label>外圈造型款式</label>
+      <select id="style">
+        <option value="tactical_bevel">戰術雙槽斜切款 (Tactical Bevel)</option>
+        <option value="stealth_facet">裝甲菱格多面體款 (Stealth Facet)</option>
+      </select>
+    </div>
+
+    <div class="group">
+      <label>預覽配色</label>
+      <div class="color-row" id="colorRow">
+        <div class="swatch active" data-rgb="28,31,36">消光碳黑</div>
+        <div class="swatch" data-rgb="46,59,48">戰術軍綠</div>
+        <div class="swatch" data-rgb="62,68,78">深岩鈦灰</div>
+        <div class="swatch" data-rgb="32,48,74">午夜深藍</div>
+      </div>
+    </div>
+
+    <div class="group">
+      <label>選擇標準戒圍</label>
+      <select id="presetSize">
+        <optgroup label="美圍 (US Size - 運動戒通用)">
+          <option value="16.51">美圍 US 6 (標準 16.51 mm)</option>
+          <option value="17.35">美圍 US 7 (標準 17.35 mm)</option>
+          <option value="18.14">美圍 US 8 (標準 18.14 mm)</option>
+          <option value="18.89">美圍 US 9 (標準 18.89 mm)</option>
+          <option value="19.84" selected>美圍 US 10 男戒 (標準 19.84 mm)</option>
+          <option value="20.68">美圍 US 11 男戒 (標準 20.68 mm)</option>
+          <option value="21.49">美圍 US 12 男戒 (標準 21.49 mm)</option>
+        </optgroup>
+        <optgroup label="台灣國際圍 (銀樓常用號數)">
+          <option value="15.30">國際圍 #8 (15.30 mm 女戒)</option>
+          <option value="16.00">國際圍 #10 (16.00 mm 女戒/男尾戒)</option>
+          <option value="17.20">國際圍 #13 (17.20 mm)</option>
+          <option value="17.90">國際圍 #15 (17.90 mm)</option>
+          <option value="18.60">國際圍 #17 (18.60 mm 男戒)</option>
+          <option value="19.40">國際圍 #19 (19.40 mm 男戒)</option>
+          <option value="19.80">國際圍 #20 (19.80 mm 男戒)</option>
+          <option value="20.60">國際圍 #22 (20.60 mm 男戒)</option>
+        </optgroup>
+      </select>
+    </div>
+
+    <div class="group">
+      <label>實際微彈貼合內徑 <span class="val" id="idVal">19.60 mm</span></label>
+      <input type="range" id="innerDiameter" min="13.5" max="24.0" step="0.05" value="19.60" />
+    </div>
+
+    <div class="group">
+      <label>戒指寬度 (男款推薦 6.5~8mm) <span class="val" id="wVal">7.0 mm</span></label>
+      <input type="range" id="width" min="4.0" max="10.0" step="0.2" value="7.0" />
+    </div>
+
+    <div class="group">
+      <label>戒壁厚度 (推薦 1.9~2.2mm) <span class="val" id="tVal">2.00 mm</span></label>
+      <input type="range" id="thickness" min="1.6" max="2.8" step="0.05" value="2.00" />
+    </div>
+
+    <div class="group">
+      <label>內圈螺旋排汗槽深度 <span class="val" id="gVal">0.32 mm</span></label>
+      <input type="range" id="grooveDepth" min="0.0" max="0.45" step="0.02" value="0.32" />
+    </div>
+
+    <div class="stats" id="statsBox">計算中...</div>
+
+    <div class="btn-group">
+      <button class="primary-btn" id="copyOrderBtn">📋 複製客製規格（傳給賣家下單）</button>
+      <button class="secondary-btn" id="downloadBtn">⬇ 匯出 3D 列印 STL 模型檔</button>
+    </div>
+  </div>
+
+  <div class="viewer">
+    <canvas id="glCanvas"></canvas>
+    <div class="hint">👆 手指或滑鼠拖曳可 360° 旋轉檢視內圈排汗槽｜雙指或滾輪縮放</div>
+  </div>
+
+  <script>
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function smoothstep(e0, e1, x) { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); }
+
+    let baseColor = [28, 31, 36];
+    let colorName = '消光碳黑';
+
+    function getInnerRadius(z, theta, opts) {
+      const r0 = opts.innerDiameter / 2.0;
+      const u = (2.0 * z - opts.width) / opts.width;
+      const absU = Math.abs(u);
+      let rIn = r0 + 0.42 * Math.pow(absU, 3.2);
+      const edgeDist = Math.min(z, opts.width - z);
+      if (edgeDist < 0.45) rIn += (0.45 - edgeDist) * 0.35;
+      if (opts.grooveDepth > 0 && absU < 0.74) {
+        const env = Math.pow(1.0 - Math.pow(absU / 0.74, 2.0), 2.0);
+        const spiralPhase = 12 * theta + (z / opts.width) * Math.PI * 2.2;
+        const wave = Math.pow(0.5 * (1.0 - Math.cos(spiralPhase)), 2.2);
+        rIn += opts.grooveDepth * env * wave;
+      }
+      return rIn;
+    }
+
+    function getOuterRadius(z, theta, opts) {
+      const rBase = opts.innerDiameter / 2.0 + opts.thickness;
+      const edgeDist = Math.min(z, opts.width - z);
+      if (opts.style === 'tactical_bevel') {
+        let rOut = rBase;
+        const bevelH = 1.05;
+        if (edgeDist < bevelH) rOut -= (bevelH - edgeDist) * 0.62;
+        const minG = Math.min(Math.abs(z - opts.width * 0.33), Math.abs(z - opts.width * 0.67));
+        if (minG < 0.38) {
+          const t = 1.0 - minG / 0.38;
+          rOut -= 0.24 * (t * t * (3.0 - 2.0 * t));
+        }
+        const centerBand = Math.abs(z - opts.width * 0.5);
+        if (centerBand < opts.width * 0.13) {
+          const bandEnv = smoothstep(opts.width * 0.13, opts.width * 0.05, centerBand);
+          const sectorAngle = ((theta % (Math.PI / 3)) + (Math.PI / 3)) % (Math.PI / 3);
+          const deg = (sectorAngle * 180) / Math.PI;
+          const minN = Math.min(Math.abs(deg - 27.0), Math.abs(deg - 33.0));
+          if (minN < 1.8) {
+            const nt = 1.0 - minN / 1.8;
+            rOut -= 0.20 * bandEnv * (nt * nt);
+          }
+        }
+        return rOut;
+      } else {
+        const N = 12, step = (2 * Math.PI) / N, halfStep = step / 2;
+        const poly = (ang, rC, off) => {
+          const local = ((ang - off) % step + step) % step;
+          return (rC * Math.cos(halfStep)) / Math.cos(local - halfStep);
+        };
+        const bevelH = 0.85, rEdge = rBase - 0.15, rWaist = rBase + 0.22;
+        const rPolyBase = poly(theta, rEdge, 0);
+        const rPolyWaist = poly(theta, rWaist, halfStep);
+        if (z <= bevelH) {
+          const t = z / bevelH;
+          return poly(theta, rEdge - 0.52, 0) * (1 - t) + rPolyBase * t;
+        } else if (z >= opts.width - bevelH) {
+          const t = (opts.width - z) / bevelH;
+          return poly(theta, rEdge - 0.52, 0) * (1 - t) + rPolyBase * t;
+        } else if (z <= opts.width * 0.5) {
+          const t = (z - bevelH) / (opts.width * 0.5 - bevelH);
+          return rPolyBase * (1 - t) + rPolyWaist * t;
+        } else {
+          const t = (opts.width - bevelH - z) / (opts.width * 0.5 - bevelH);
+          return rPolyBase * (1 - t) + rPolyWaist * t;
+        }
+      }
+    }
+
+    function buildMesh(opts, nTheta, nSide, nCap) {
+      const nProfile = nCap + nSide + nCap + nSide;
+      const verts = new Float32Array(nTheta * nProfile * 3);
+      for (let i = 0; i < nTheta; i++) {
+        const theta = (2 * Math.PI * i) / nTheta;
+        const c = Math.cos(theta), s = Math.sin(theta);
+        const rIB = getInnerRadius(0, theta, opts), rOB = getOuterRadius(0, theta, opts);
+        const rIT = getInnerRadius(opts.width, theta, opts), rOT = getOuterRadius(opts.width, theta, opts);
+        const pts = [];
+        for (let k = 0; k < nCap; k++) { const t = k / nCap; pts.push([rIB * (1 - t) + rOB * t, 0]); }
+        for (let k = 0; k < nSide; k++) { const z = (opts.width * k) / nSide; pts.push([getOuterRadius(z, theta, opts), z]); }
+        for (let k = 0; k < nCap; k++) { const t = k / nCap; pts.push([rOT * (1 - t) + rIT * t, opts.width]); }
+        for (let k = 0; k < nSide; k++) { const z = opts.width * (1 - k / nSide); pts.push([getInnerRadius(z, theta, opts), z]); }
+        for (let j = 0; j < nProfile; j++) {
+          const idx = (i * nProfile + j) * 3;
+          verts[idx] = pts[j][0] * c;
+          verts[idx + 1] = pts[j][0] * s;
+          verts[idx + 2] = pts[j][1] - opts.width * 0.5;
+        }
+      }
+      return { verts, nTheta, nProfile };
+    }
+
+    const canvas = document.getElementById('glCanvas');
+    const ctx = canvas.getContext('2d');
+    let rotX = -0.68, rotY = 0.45, zoom = 18.5;
+    let dragging = false, lastX = 0, lastY = 0, lastPinchDist = 0;
+    let previewMesh = null;
+
+    function getOpts() {
+      return {
+        style: document.getElementById('style').value,
+        innerDiameter: parseFloat(document.getElementById('innerDiameter').value),
+        width: parseFloat(document.getElementById('width').value),
+        thickness: parseFloat(document.getElementById('thickness').value),
+        grooveDepth: parseFloat(document.getElementById('grooveDepth').value),
+      };
+    }
+
+    function updatePreview() {
+      const opts = getOpts();
+      document.getElementById('idVal').textContent = opts.innerDiameter.toFixed(2) + ' mm';
+      document.getElementById('wVal').textContent = opts.width.toFixed(1) + ' mm';
+      document.getElementById('tVal').textContent = opts.thickness.toFixed(2) + ' mm';
+      document.getElementById('gVal').textContent = opts.grooveDepth.toFixed(2) + ' mm';
+
+      previewMesh = buildMesh(opts, 120, 32, 3);
+
+      const rMid = (opts.innerDiameter + opts.thickness) * 0.5;
+      const approxVol = 2 * Math.PI * rMid * (opts.width * opts.thickness * 0.88);
+      const weightG = (approxVol / 1000) * 1.21;
+      document.getElementById('statsBox').innerHTML =
+        `<div>手指貼合周長：<strong>${(opts.innerDiameter * Math.PI).toFixed(1)} mm</strong>｜外徑：<strong>${(opts.innerDiameter + opts.thickness * 2).toFixed(1)} mm</strong></div>` +
+        `<div>材質重量：<strong>極輕量 ${weightG.toFixed(2)} g</strong>（TPU 95A 防汗親膚彈性體）</div>` +
+        `<div>內圈結構：<strong>Comfort Fit 微拱導角 ＋ 12 道螺旋透氣排汗槽</strong></div>`;
+      render();
+    }
+
+    function render() {
+      if (!previewMesh) return;
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (w === 0 || h === 0) return;
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#0f1115';
+      ctx.fillRect(0, 0, w, h);
+
+      const { verts, nTheta, nProfile } = previewMesh;
+      const cx = Math.cos(rotX), sx = Math.sin(rotX);
+      const cy = Math.cos(rotY), sy = Math.sin(rotY);
+
+      const tVerts = new Float32Array(verts.length);
+      for (let k = 0; k < verts.length; k += 3) {
+        const x = verts[k], y = verts[k + 1], z = verts[k + 2];
+        const x1 = x * cy + z * sy;
+        const z1 = -x * sy + z * cy;
+        const y2 = y * cx - z1 * sx;
+        const z2 = y * sx + z1 * cx;
+        tVerts[k] = x1; tVerts[k + 1] = y2; tVerts[k + 2] = z2;
+      }
+
+      const faces = [];
+      const scale = Math.min(w, h) / (zoom * 1.75);
+      for (let i = 0; i < nTheta; i++) {
+        const iN = (i + 1) % nTheta;
+        for (let j = 0; j < nProfile; j++) {
+          const jN = (j + 1) % nProfile;
+          const a = (i * nProfile + j) * 3;
+          const b = (iN * nProfile + j) * 3;
+          const c = (iN * nProfile + jN) * 3;
+          const d = (i * nProfile + jN) * 3;
+
+          const ux = tVerts[b] - tVerts[a], uy = tVerts[b + 1] - tVerts[a + 1], uz = tVerts[b + 2] - tVerts[a + 2];
+          const vx = tVerts[d] - tVerts[a], vy = tVerts[d + 1] - tVerts[a + 1], vz = tVerts[d + 2] - tVerts[a + 2];
+          let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+          if (nz <= 0) continue;
+          const len = Math.hypot(nx, ny, nz) || 1;
+          nx /= len; ny /= len; nz /= len;
+
+          const zAvg = 0.25 * (tVerts[a + 2] + tVerts[b + 2] + tVerts[c + 2] + tVerts[d + 2]);
+          const light1 = Math.max(0, nx * -0.45 + ny * -0.55 + nz * 0.70);
+          const light2 = Math.max(0, nx * 0.5 + ny * 0.3 + nz * 0.4) * 0.35;
+          const spec = Math.pow(Math.max(0, nz * 0.85 - ny * 0.35), 14) * 0.26;
+          const factor = 0.45 + (light1 + light2) * 1.55;
+          const rC = clamp(baseColor[0] * factor + spec * 120, 12, 230) | 0;
+          const gC = clamp(baseColor[1] * factor + spec * 125, 12, 235) | 0;
+          const bC = clamp(baseColor[2] * factor + spec * 130, 14, 240) | 0;
+
+          faces.push({
+            z: zAvg,
+            color: `rgb(${rC},${gC},${bC})`,
+            pts: [
+              [w * 0.5 + tVerts[a] * scale, h * 0.5 + tVerts[a + 1] * scale],
+              [w * 0.5 + tVerts[b] * scale, h * 0.5 + tVerts[b + 1] * scale],
+              [w * 0.5 + tVerts[c] * scale, h * 0.5 + tVerts[c + 1] * scale],
+              [w * 0.5 + tVerts[d] * scale, h * 0.5 + tVerts[d + 1] * scale],
+            ]
+          });
+        }
+      }
+
+      faces.sort((p, q) => p.z - q.z);
+      ctx.lineWidth = 0.45;
+      for (const f of faces) {
+        ctx.fillStyle = f.color;
+        ctx.strokeStyle = f.color;
+        ctx.beginPath();
+        ctx.moveTo(f.pts[0][0], f.pts[0][1]);
+        ctx.lineTo(f.pts[1][0], f.pts[1][1]);
+        ctx.lineTo(f.pts[2][0], f.pts[2][1]);
+        ctx.lineTo(f.pts[3][0], f.pts[3][1]);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 滑鼠互動
+    canvas.addEventListener('mousedown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+    window.addEventListener('mouseup', () => dragging = false);
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      rotY += (e.clientX - lastX) * 0.01;
+      rotX += (e.clientY - lastY) * 0.01;
+      lastX = e.clientX; lastY = e.clientY;
+      render();
+    });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      zoom = clamp(zoom + e.deltaY * 0.015, 8, 38);
+      render();
+    }, { passive: false });
+
+    // 手機觸控互動 (單指旋轉 + 雙指縮放)
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        dragging = true;
+        lastX = e.touches[0].clientX;
+        lastY = e.touches[0].clientY;
+      } else if (e.touches.length === 2) {
+        dragging = false;
+        lastPinchDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (e.touches.length === 1 && dragging) {
+        const x = e.touches[0].clientX, y = e.touches[0].clientY;
+        rotY += (x - lastX) * 0.012;
+        rotX += (y - lastY) * 0.012;
+        lastX = x; lastY = y;
+        render();
+      } else if (e.touches.length === 2) {
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        if (lastPinchDist > 0) {
+          zoom = clamp(zoom - (dist - lastPinchDist) * 0.06, 8, 38);
+          render();
+        }
+        lastPinchDist = dist;
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', () => { dragging = false; lastPinchDist = 0; });
+    window.addEventListener('resize', render);
+
+    // 配色切換
+    document.querySelectorAll('.swatch').forEach((el) => {
+      el.addEventListener('click', () => {
+        document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
+        el.classList.add('active');
+        baseColor = el.dataset.rgb.split(',').map(Number);
+        colorName = el.textContent;
+        render();
+      });
+    });
+
+    document.getElementById('presetSize').addEventListener('change', (e) => {
+      const std = parseFloat(e.target.value);
+      document.getElementById('innerDiameter').value = (std - 0.24).toFixed(2);
+      updatePreview();
+    });
+    ['style', 'innerDiameter', 'width', 'thickness', 'grooveDepth'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', updatePreview);
+    });
+
+    // 一鍵複製客製化訂單規格給賣家
+    document.getElementById('copyOrderBtn').addEventListener('click', async () => {
+      const opts = getOpts();
+      const styleLabel = opts.style === 'tactical_bevel' ? '戰術雙槽斜切款' : '裝甲菱格多面體款';
+      const presetSel = document.getElementById('presetSize');
+      const sizeText = presetSel.options[presetSel.selectedIndex].text;
+      const spec = `【TPU 機能運動戒客製單】\n・款式：${styleLabel}\n・顏色：${colorName}\n・參考戒圍：${sizeText}\n・實際貼合內徑：${opts.innerDiameter.toFixed(2)} mm\n・寬度 / 厚度：寬 ${opts.width.toFixed(1)} mm / 厚 ${opts.thickness.toFixed(2)} mm\n・排汗槽深度：${opts.grooveDepth.toFixed(2)} mm`;
+      try {
+        await navigator.clipboard.writeText(spec);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = spec; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); document.body.removeChild(ta);
+      }
+      const toast = document.getElementById('toast');
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2600);
+    });
+
+    // 高解析度 (360 x 160) 水密 Binary STL 匯出
+    document.getElementById('downloadBtn').addEventListener('click', () => {
+      const opts = getOpts();
+      const nTheta = 360, nSide = 72, nCap = 8;
+      const { verts, nProfile } = buildMesh(opts, nTheta, nSide, nCap);
+      for (let k = 2; k < verts.length; k += 3) verts[k] += opts.width * 0.5;
+
+      const numTris = 2 * nTheta * nProfile;
+      const buf = new ArrayBuffer(84 + numTris * 50);
+      const view = new DataView(buf);
+      view.setUint32(80, numTris, true);
+      let off = 84;
+
+      function addTri(a, b, c) {
+        const ax = verts[a], ay = verts[a+1], az = verts[a+2];
+        const bx = verts[b], by = verts[b+1], bz = verts[b+2];
+        const cx = verts[c], cy = verts[c+1], cz = verts[c+2];
+        const ux = bx - ax, uy = by - ay, uz = bz - az;
+        const vx = cx - ax, vy = cy - ay, vz = cz - az;
+        let nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+        const len = Math.hypot(nx, ny, nz) || 1;
+        view.setFloat32(off, nx/len, true); view.setFloat32(off+4, ny/len, true); view.setFloat32(off+8, nz/len, true);
+        view.setFloat32(off+12, ax, true); view.setFloat32(off+16, ay, true); view.setFloat32(off+20, az, true);
+        view.setFloat32(off+24, bx, true); view.setFloat32(off+28, by, true); view.setFloat32(off+32, bz, true);
+        view.setFloat32(off+36, cx, true); view.setFloat32(off+40, cy, true); view.setFloat32(off+44, cz, true);
+        view.setUint16(off+48, 0, true);
+        off += 50;
+      }
+
+      for (let i = 0; i < nTheta; i++) {
+        const iN = (i + 1) % nTheta;
+        for (let j = 0; j < nProfile; j++) {
+          const jN = (j + 1) % nProfile;
+          const v00 = (i * nProfile + j) * 3, v10 = (iN * nProfile + j) * 3;
+          const v11 = (iN * nProfile + jN) * 3, v01 = (i * nProfile + jN) * 3;
+          addTri(v00, v10, v11);
+          addTri(v00, v11, v01);
+        }
+      }
+
+      const blob = new Blob([buf], { type: 'application/octet-stream' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `TPU95A_${opts.style}_ID${opts.innerDiameter.toFixed(2)}mm_W${opts.width.toFixed(1)}mm.stl`;
+      a.click();
+    });
+
+    updatePreview();
+  </script>
+</body>
+</html>
